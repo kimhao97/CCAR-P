@@ -129,6 +129,38 @@ select{padding:7px 10px;border-radius:10px;border:1px solid var(--line);backgrou
 body.m-test .card:not(.revealed) .blk.ex, body.m-test .card:not(.revealed) .note{display:none}
 body.m-fast .blk.ex{display:none}
 </style>
+<style>
+/* --- typography matched to aws-saa.cmdn-labs.com practice page --- */
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;font-size:16px;line-height:1.6}
+main{max-width:980px}
+.stem,.gprompt{font-size:18.88px;line-height:1.6;font-weight:450}
+.gprompt{font-size:16px}
+.opts{gap:8px}
+.opts li{font-size:16px;line-height:1.5;padding:14px 17.6px}
+.opts li .k{font-size:13px;line-height:24px}
+.note,.expl,.expl div,.blk .body,.dup,.tr{font-size:15.36px;line-height:1.65}
+.expl summary,.blk summary,.dups summary{font-size:15px}
+.blk .body h4{font-size:16px;font-weight:640;text-transform:none;letter-spacing:0}
+.ask{font-size:15px}
+table.g{font-size:16px} table.g td{padding:10px 8px}
+table.g td.id{font-size:11.2px}
+.tag{font-size:11.2px}
+.meta label,.toolbar label{font-size:14px}
+.sectip{font-size:15.36px}
+.tips li{font-size:15.36px}
+section.sec>h2{font-size:24px}
+aside a{font-size:14.5px}
+.seg button,.toolbar input[type=search],select{font-size:14.5px}
+.choices{font-size:14px}
+.reveal{font-size:14px}
+
+
+/* --- shuffle --- */
+#shuf{display:inline-flex;gap:12px;align-items:center}
+#shuf[hidden]{display:none!important}
+body.mixed section.sec:not(.mix){display:none!important}
+body.shufA .card.revealed > .opts li::after{content:"gốc " attr(data-orig);margin-left:auto;align-self:center;font:11px var(--mono);color:var(--muted);white-space:nowrap}
+</style>
 </head>
 <body class="m-study">
 <div class="layout">
@@ -265,6 +297,47 @@ document.addEventListener('click', e => {
 });
 const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === en.target.id)); }), {rootMargin:'-120px 0px -70% 0px'});
 document.querySelectorAll('section.sec').forEach(s => io.observe(s));
+
+// ---------- Shuffle (only in "Tự kiểm tra" mode) ----------
+(() => {
+  const box = document.createElement('span');
+  box.id = 'shuf'; box.hidden = true;
+  box.innerHTML = `<button id="reshuf" title="Xáo trộn cả câu hỏi và đáp án" class="seg" style="border:0;padding:7px 12px;cursor:pointer;font:inherit;font-size:14px;color:var(--muted)">🎲 Xáo lại</button>`;
+  $('#resetTest').before(box);
+
+  const content = $('#content');
+  const secKids = new Map([...document.querySelectorAll('section.sec')].map(s => [s, [...s.children]]));
+  const ulKids = new Map([...document.querySelectorAll('.card > .opts')].map(ul => [ul, [...ul.children]]));
+  const tbRows = new Map([...document.querySelectorAll('.card table.g')].map(t => [t, [...t.rows]]));
+  ulKids.forEach(lis => lis.forEach((li, i) => li.dataset.orig = L[i]));
+  const rnd = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  let mix = null, shuffled = false;
+
+  function apply() {
+    const test = mode === 'test'; if (!test) shuffled = false; const sq = test && shuffled, sa = sq;
+    box.hidden = !test;
+    // restore original order
+    if (mix) { mix.remove(); mix = null; }
+    secKids.forEach((kids, s) => kids.forEach(k => s.appendChild(k)));
+    ulKids.forEach((lis, ul) => lis.forEach((li, i) => { ul.appendChild(li); li.querySelector('.k').textContent = L[i]; }));
+    tbRows.forEach((rows, t) => rows.forEach(r => (r.parentElement || t).appendChild(r)));
+    // shuffle answers
+    if (sa) ulKids.forEach((lis, ul) => rnd(lis).forEach((li, i) => { ul.appendChild(li); li.querySelector('.k').textContent = L[i]; }));
+    // shuffle questions (all topics mixed into one list; Yes/No rows shuffled too)
+    if (sq) {
+      mix = document.createElement('section'); mix.className = 'sec mix'; mix.id = 'mix';
+      mix.innerHTML = '<h2>🔀 Câu hỏi đã xáo trộn</h2><div class="sectip">🎯 Câu hỏi và đáp án của mọi chủ đề được trộn chung. Bấm “Xáo lại” để trộn lượt mới; chuyển sang “Ôn nhanh” để quay về theo chủ đề.</div>';
+      rnd(cards).forEach(c => mix.appendChild(c));
+      tbRows.forEach((rows, t) => rnd(rows).forEach(r => (r.parentElement || t).appendChild(r)));
+      content.prepend(mix);
+    }
+    document.body.classList.toggle('mixed', sq);
+    document.body.classList.toggle('shufA', sa);
+    applyFilter();
+  }
+  $('#reshuf').onclick = () => { shuffled = true; resetTest(); apply(); window.scrollTo({top: 0}); };
+  $('#modes').addEventListener('click', () => setTimeout(apply));
+})();
 updateProgress();
 </script>
 </body>
