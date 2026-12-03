@@ -157,7 +157,6 @@ aside a{font-size:14.5px}
 /* --- shuffle --- */
 #shuf{display:inline-flex;gap:12px;align-items:center}
 #shuf[hidden]{display:none!important}
-body.mixed section.sec:not(.mix){display:none!important}
 body.shufA .card.revealed > .opts li::after{content:"gốc " attr(data-orig);margin-left:auto;align-self:center;font:11px var(--mono);color:var(--muted);white-space:nowrap}
 
 /* --- Ôn nhanh: one section at a time --- */
@@ -167,6 +166,17 @@ body.shufA .card.revealed > .opts li::after{content:"gốc " attr(data-orig);mar
 .pager button:last-child{text-align:right}
 .pager button:hover{background:var(--accent-soft)}
 @media print{#content.paged section.sec:not(.cur){display:block!important}.pager{display:none}}
+/* --- Yes/No picking in test mode --- */
+.gpick{display:none;gap:8px;flex-wrap:wrap;margin-top:8px}
+body.m-test .gpick{display:flex}
+.gpick button{font:inherit;font-size:14.5px;font-weight:600;padding:6px 16px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);cursor:pointer}
+.gpick button:hover{border-color:var(--muted)}
+.gpick button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.card.revealed .gpick button{cursor:default}
+.card.revealed tr[data-res=ok] .gpick button.on{border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}
+.card.revealed tr[data-res=bad] .gpick button.on{border-color:var(--bad);background:var(--bad-soft);color:var(--bad);text-decoration:line-through}
+.card.revealed tr[data-res=bad] td.id::after{content:" ✗";color:var(--bad)}
+.card.revealed tr[data-res=ok] td.id::after{content:" ✓";color:var(--ok)}
 /* --- mobile --- */
 .tips summary{cursor:pointer;font-weight:700;font-size:16px}
 .tips details[open] summary{margin-bottom:8px}
@@ -353,11 +363,68 @@ document.addEventListener('click', e => {
 const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.k === en.target.id)); }), {rootMargin:'-120px 0px -70% 0px'});
 document.querySelectorAll('section.sec').forEach(s => io.observe(s));
 
+// ---------- Tự kiểm tra: pick an answer for each Yes/No (group) row ----------
+(() => {
+  const choicesOf = {};
+  DATA.sections.forEach(s => s.cards.forEach(c => { if (c.kind === 'g') choicesOf[c.id] = c.choices; }));
+  const norm = s => String(s).trim().toLowerCase();
+  const gcards = cards.filter(c => c.dataset.group);
+  gcards.forEach(card => {
+    if (!card.querySelector('.verdict')) card.querySelector('.meta .sp').after(Object.assign(document.createElement('span'), {className: 'verdict'}));
+    card.querySelectorAll('table.g tr').forEach(tr => {
+      const box = document.createElement('div'); box.className = 'gpick';
+      box.innerHTML = (choicesOf[card.dataset.id] || ['Yes', 'No']).map(v => `<button type="button" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+      tr.cells[1].appendChild(box);
+    });
+  });
+  function grade(card) {
+    let ok = 0, n = 0;
+    card.querySelectorAll('table.g tr').forEach(tr => {
+      const ans = tr.querySelector('td.a span').textContent;
+      if (tr.dataset.pick === undefined) { delete tr.dataset.res; return; }
+      tr.dataset.res = norm(tr.dataset.pick) === norm(ans) ? 'ok' : 'bad'; n++; ok += tr.dataset.res === 'ok';
+    });
+    card.classList.add('revealed');
+    const v = card.querySelector('.verdict'), all = card.querySelectorAll('table.g tr').length;
+    v.textContent = n ? `${ok === all ? '✓' : '✗'} ${ok}/${all} ý đúng` : ''; v.className = 'verdict ' + (ok === all ? 'ok' : 'bad');
+    card.dataset.res = ok === all ? 'ok' : 'bad';
+    score();
+  }
+  document.addEventListener('click', e => {
+    if (mode !== 'test') return;
+    const card = e.target.closest('.card[data-group]'); if (!card) return;
+    if (e.target.classList.contains('reveal')) { grade(card); return; }
+    const b = e.target.closest('.gpick button'); if (!b || card.classList.contains('revealed')) return;
+    const tr = b.closest('tr');
+    tr.dataset.pick = b.dataset.v;
+    tr.querySelectorAll('.gpick button').forEach(x => x.classList.toggle('on', x === b));
+    if ([...card.querySelectorAll('table.g tr')].every(r => r.dataset.pick !== undefined)) grade(card);
+  });
+  // score counts each Yes/No row as one question
+  score = function () {
+    let ok = 0, n = 0;
+    cards.forEach(c => {
+      if (!c.classList.contains('revealed')) return;
+      if (c.dataset.group) c.querySelectorAll('table.g tr[data-res]').forEach(r => { n++; ok += r.dataset.res === 'ok'; });
+      else if (c.dataset.res) { n++; ok += c.dataset.res === 'ok'; }
+    });
+    $('#score').innerHTML = `Đúng <b>${ok}</b> / ${n} câu đã làm`;
+  };
+  const baseReset = resetTest;
+  resetTest = function () {
+    gcards.forEach(c => c.querySelectorAll('table.g tr').forEach(tr => {
+      delete tr.dataset.pick; delete tr.dataset.res; tr.querySelectorAll('.gpick .on').forEach(x => x.classList.remove('on'));
+    }));
+    baseReset();
+  };
+  $('#resetTest').onclick = resetTest;
+})();
+
 // ---------- Shuffle (only in "Tự kiểm tra" mode) ----------
 (() => {
   const box = document.createElement('span');
   box.id = 'shuf'; box.hidden = true;
-  box.innerHTML = `<button id="reshuf" title="Xáo trộn cả câu hỏi và đáp án" class="seg" style="border:0;padding:7px 12px;cursor:pointer;font:inherit;font-size:14px;color:var(--muted)">🎲 Xáo lại</button>`;
+  box.innerHTML = `<button id="reshuf" title="Xáo trộn câu hỏi và đáp án trong từng chủ đề" class="seg" style="border:0;padding:7px 12px;cursor:pointer;font:inherit;font-size:14px;color:var(--muted)">🎲 Xáo lại</button>`;
   $('#resetTest').before(box);
 
   const content = $('#content');
@@ -366,27 +433,22 @@ document.querySelectorAll('section.sec').forEach(s => io.observe(s));
   const tbRows = new Map([...document.querySelectorAll('.card table.g')].map(t => [t, [...t.rows]]));
   ulKids.forEach(lis => lis.forEach((li, i) => li.dataset.orig = L[i]));
   const rnd = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  let mix = null, shuffled = false;
+  let shuffled = false;
 
   function apply() {
     const test = mode === 'test'; if (!test) shuffled = false; const sq = test && shuffled, sa = sq;
     box.hidden = !test;
     // restore original order
-    if (mix) { mix.remove(); mix = null; }
     secKids.forEach((kids, s) => kids.forEach(k => s.appendChild(k)));
     ulKids.forEach((lis, ul) => lis.forEach((li, i) => { ul.appendChild(li); li.querySelector('.k').textContent = L[i]; }));
     tbRows.forEach((rows, t) => rows.forEach(r => (r.parentElement || t).appendChild(r)));
     // shuffle answers
     if (sa) ulKids.forEach((lis, ul) => rnd(lis).forEach((li, i) => { ul.appendChild(li); li.querySelector('.k').textContent = L[i]; }));
-    // shuffle questions (all topics mixed into one list; Yes/No rows shuffled too)
+    // shuffle questions within each topic (Yes/No rows shuffled too)
     if (sq) {
-      mix = document.createElement('section'); mix.className = 'sec mix'; mix.id = 'mix';
-      mix.innerHTML = '<h2>🔀 Câu hỏi đã xáo trộn</h2><div class="sectip">🎯 Câu hỏi và đáp án của mọi chủ đề được trộn chung. Bấm “Xáo lại” để trộn lượt mới; chuyển sang “Ôn nhanh” để quay về theo chủ đề.</div>';
-      rnd(cards).forEach(c => mix.appendChild(c));
+      secKids.forEach((kids, s) => rnd(kids.filter(k => k.classList.contains('card'))).forEach(c => s.appendChild(c)));
       tbRows.forEach((rows, t) => rnd(rows).forEach(r => (r.parentElement || t).appendChild(r)));
-      content.prepend(mix);
     }
-    document.body.classList.toggle('mixed', sq);
     document.body.classList.toggle('shufA', sa);
     applyFilter();
   }
@@ -394,7 +456,7 @@ document.querySelectorAll('section.sec').forEach(s => io.observe(s));
   $('#modes').addEventListener('click', () => setTimeout(apply));
 })();
 
-// ---------- Ôn nhanh: show one section at a time ----------
+// ---------- Ôn nhanh & Tự kiểm tra: show one section at a time ----------
 (() => {
   const content = $('#content');
   const secs = [...document.querySelectorAll('section.sec:not(.mix)')];
@@ -404,7 +466,7 @@ document.querySelectorAll('section.sec').forEach(s => io.observe(s));
   const pager = document.createElement('div'); pager.className = 'pager';
 
   function page() {
-    const on = mode === 'study' && !$('#q').value.trim();
+    const on = mode !== 'fast' && !$('#q').value.trim();
     content.classList.toggle('paged', on);
     if (!on) { secs.forEach(s => s.classList.remove('cur')); pager.remove(); $('#tips').hidden = false; return; }
     const vis = secs.filter(s => !s.classList.contains('hidden'));
@@ -445,7 +507,6 @@ document.querySelectorAll('section.sec').forEach(s => io.observe(s));
     const n = [...tb.querySelectorAll('input[type=checkbox]')].filter(x => x.checked).length + ($('#q').value.trim() ? 1 : 0) +
               [...tb.querySelectorAll('#setSel, #sets button.on')].filter(x => x.value || x.dataset?.s).length;
     fbtn.textContent = n ? `🔍 Lọc (${n})` : '🔍 Lọc';
-    pick.hidden = mode === 'test' && document.body.classList.contains('mixed');
   };
   new MutationObserver(sync).observe($('#nav'), {subtree: true, attributes: true, attributeFilter: ['class']});
   ['input', 'change', 'click'].forEach(t => document.addEventListener(t, () => setTimeout(sync)));
