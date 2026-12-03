@@ -159,6 +159,14 @@ aside a{font-size:14.5px}
 #shuf[hidden]{display:none!important}
 body.mixed section.sec:not(.mix){display:none!important}
 body.shufA .card.revealed > .opts li::after{content:"gốc " attr(data-orig);margin-left:auto;align-self:center;font:11px var(--mono);color:var(--muted);white-space:nowrap}
+
+/* --- Ôn nhanh: one section at a time --- */
+#content.paged section.sec:not(.cur){display:none!important}
+.pager{display:flex;justify-content:space-between;gap:12px;margin:28px 0 8px}
+.pager button{font:inherit;font-size:15px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--accent);cursor:pointer;max-width:48%;text-align:left}
+.pager button:last-child{text-align:right}
+.pager button:hover{background:var(--accent-soft)}
+@media print{#content.paged section.sec:not(.cur){display:block!important}.pager{display:none}}
 </style>
 </head>
 <body class="m-study">
@@ -335,6 +343,43 @@ document.querySelectorAll('section.sec').forEach(s => io.observe(s));
   }
   $('#reshuf').onclick = () => { shuffled = true; resetTest(); apply(); window.scrollTo({top: 0}); };
   $('#modes').addEventListener('click', () => setTimeout(apply));
+})();
+
+// ---------- Ôn nhanh: show one section at a time ----------
+(() => {
+  const content = $('#content');
+  const secs = [...document.querySelectorAll('section.sec:not(.mix)')];
+  const navA = [...document.querySelectorAll('#nav a')];
+  const title = s => s.querySelector('h2').textContent;
+  let cur = secs.find(s => '#' + s.id === location.hash) || secs[0];
+  const pager = document.createElement('div'); pager.className = 'pager';
+
+  function page() {
+    const on = mode === 'study' && !$('#q').value.trim();
+    content.classList.toggle('paged', on);
+    if (!on) { secs.forEach(s => s.classList.remove('cur')); pager.remove(); $('#tips').hidden = false; return; }
+    const vis = secs.filter(s => !s.classList.contains('hidden'));
+    if (!vis.includes(cur)) cur = vis[0] || cur;
+    secs.forEach(s => s.classList.toggle('cur', s === cur));
+    $('#tips').hidden = cur !== vis[0];
+    navA.forEach(a => a.classList.toggle('active', a.dataset.k === cur.id));
+    const i = vis.indexOf(cur), prev = vis[i - 1], next = vis[i + 1];
+    pager.innerHTML = (prev ? `<button data-k="${prev.id}">← ${esc(title(prev))}</button>` : '<span></span>') +
+                      (next ? `<button data-k="${next.id}">${esc(title(next))} →</button>` : '<span></span>');
+    cur.appendChild(pager);
+  }
+  function go(k) {
+    cur = secs.find(s => s.id === k) || cur; page();
+    history.replaceState(null, '', '#' + cur.id);
+    window.scrollTo({top: 0});
+  }
+  $('#nav').addEventListener('click', e => {
+    const a = e.target.closest('a'); if (!a || !content.classList.contains('paged')) return;
+    e.preventDefault(); go(a.dataset.k);
+  });
+  pager.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.k); });
+  ['input', 'change', 'click'].forEach(t => document.addEventListener(t, e => { if (!pager.contains(e.target)) setTimeout(page); }));
+  page();
 })();
 updateProgress();
 </script>
