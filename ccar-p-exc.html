@@ -140,7 +140,6 @@ aside a{font-size:14.5px}
 /* --- shuffle --- */
 #shuf{display:inline-flex;gap:12px;align-items:center}
 #shuf[hidden]{display:none!important}
-body.shufA .card.revealed > .opts li::after{content:"gốc " attr(data-orig);margin-left:auto;align-self:center;font:11px var(--mono);color:var(--muted);white-space:nowrap}
 
 /* --- Ôn nhanh: one section at a time --- */
 #content.paged section.sec:not(.cur){display:none!important}
@@ -206,7 +205,6 @@ body.m-test .gpick{display:flex}
   .pager button{max-width:none;width:100%;text-align:left!important;font-size:14.5px}
   .pager button:last-child{text-align:right!important}
   .pager span:empty{display:none}
-  body.shufA .card.revealed > .opts li::after{font-size:10px}
 }
 </style>
 </head>
@@ -412,7 +410,6 @@ secs.forEach(s => io.observe(s));
   const secKids = new Map([...document.querySelectorAll('section.sec')].map(s => [s, [...s.children]]));
   const ulKids = new Map([...document.querySelectorAll('.card > .opts')].map(ul => [ul, [...ul.children]]));
   const tbRows = new Map([...document.querySelectorAll('.card table.g')].map(t => [t, [...t.rows]]));
-  ulKids.forEach(lis => lis.forEach((li, i) => li.dataset.orig = L[i]));
   const rnd = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   let shuffled = false;
 
@@ -430,7 +427,6 @@ secs.forEach(s => io.observe(s));
       secKids.forEach((kids, s) => rnd(kids.filter(k => k.classList.contains('card'))).forEach(c => s.appendChild(c)));
       tbRows.forEach((rows, t) => rnd(rows).forEach(r => (r.parentElement || t).appendChild(r)));
     }
-    document.body.classList.toggle('shufA', sa);
     applyFilter();
   }
   $('#reshuf').onclick = () => { shuffled = true; resetTest(); apply(); window.scrollTo({top: 0}); };
